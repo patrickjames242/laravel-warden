@@ -8,6 +8,8 @@ use Warrant\Schema\Conditions\Row\RowConditionContext;
 use Warrant\Schema\Constants\Constant;
 use Warrant\Schema\Relations\RowRelation;
 use Warrant\Schema\Relations\RowRelationContext;
+use Warrant\Schema\RuleTemplates\RuleTemplate;
+use Warrant\Schema\RuleTemplates\RuleTemplateContext;
 
 final class PageSchema extends PageBase implements PageConstants
 {
@@ -103,4 +105,43 @@ final class PageSchema extends PageBase implements PageConstants
 
     #[Constant('named_'.'by_expression')]
     public const NAMED_BY_EXPRESSION = 'expression-named';
+
+    public const CONDITION_KEY = 'on_page';
+
+    public const TEMPLATE_KEY = 'page_template';
+
+    public const ONCE = true;
+
+    public const SHELF_SCHEMA = ShelfSchema::class;
+
+    public const RELATION_KEY = 'home_shelf';
+
+    public const PUBLISH_CONTEXT = ['tenant'];
+
+    #[Ability(requiredContext: self::PUBLISH_CONTEXT)]
+    public const PUBLISH = 'publish';
+
+    #[RowCondition(self::CONDITION_KEY)]
+    public function keyedByConstant(RowConditionContext $c): mixed
+    {
+        return null;
+    }
+
+    #[RowCondition('keyed_'.'by_expression')]
+    public function keyedByExpression(RowConditionContext $c): mixed
+    {
+        return null;
+    }
+
+    #[RuleTemplate(self::TEMPLATE_KEY, callOncePerAbility: self::ONCE)]
+    public function templateKeyedByConstant(RuleTemplateContext $context): string
+    {
+        return 'if on_page they can';
+    }
+
+    #[RowRelation(self::SHELF_SCHEMA, self::RELATION_KEY)]
+    public function relationKeyedByConstant(RowRelationContext $c): mixed
+    {
+        return $c->relatedQuery;
+    }
 }

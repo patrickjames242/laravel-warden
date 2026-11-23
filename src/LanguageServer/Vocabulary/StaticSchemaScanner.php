@@ -236,7 +236,7 @@ final class StaticSchemaScanner
             $marked = $constant->attribute([Constant::class]);
 
             if ($marked !== null) {
-                $explicitName = $this->evaluated($owner, $marked->argument('name', 0), 0);
+                $explicitName = $this->argumentOf($owner, $marked, 'name', 0);
 
                 /* A name given as an expression the source cannot work out is
                    not known, and the PHP name is not it. */
@@ -271,7 +271,7 @@ final class StaticSchemaScanner
             $attribute = $this->abilityAttribute($constant);
 
             if ($attribute !== null) {
-                $context = $attribute->name === Ability::class ? $attribute->argument('requiredContext', 0) : [];
+                $context = $attribute->name === Ability::class ? $this->argumentOf($owner, $attribute, 'requiredContext', 0) : [];
 
                 $abilities[$value] = new Declaration(
                     $value,
@@ -294,12 +294,16 @@ final class StaticSchemaScanner
             }
 
             $relation = $method->attribute([RowRelation::class]);
-            $target = $relation?->argument('schema', 0);
+            $target = $relation === null ? null : $this->argumentOf($owner, $relation, 'schema', 0);
 
             /* The schema comes first, so a key given by position is the second
                argument rather than the first, as it is on every other attribute. */
             if ($relation !== null && is_string($target)) {
-                $relationKey = self::keyOf($relation->argument('key', 1), $method->name);
+                $relationKey = self::keyOf($this->argumentOf($owner, $relation, 'key', 1), $method->name);
+
+                if ($relationKey === null) {
+                    continue;
+                }
 
                 $relations[$relationKey] = new Declaration(
                     $relationKey,
@@ -316,7 +320,11 @@ final class StaticSchemaScanner
             $template = $method->attribute([RuleTemplate::class]);
 
             if ($template !== null) {
-                $templateKey = self::keyOf($template->argument('key', 0), $method->name);
+                $templateKey = self::keyOf($this->argumentOf($owner, $template, 'key', 0), $method->name);
+
+                if ($templateKey === null) {
+                    continue;
+                }
 
                 /* A template may take a context first, which rule text does not
                    pass. */
@@ -330,7 +338,7 @@ final class StaticSchemaScanner
                         $method->name,
                         max(0, $method->requiredParameterCount() - ($takesContext ? 1 : 0)),
                         $takesContext,
-                        $template->argument('callOncePerAbility', 1) === true,
+                        $this->argumentOf($owner, $template, 'callOncePerAbility', 1) === true,
                         self::dslArgumentLimit($method->maxParameterCount(), $takesContext ? 1 : 0),
                     ),
                     $owner->file,
@@ -355,7 +363,11 @@ final class StaticSchemaScanner
             }
 
             $attribute = $method->attribute([RowCondition::class, GlobalCondition::class, DerivedCondition::class]);
-            $conditionKey = self::keyOf($attribute?->argument('key', 0), $method->name);
+            $conditionKey = self::keyOf($attribute === null ? null : $this->argumentOf($owner, $attribute, 'key', 0), $method->name);
+
+            if ($conditionKey === null) {
+                continue;
+            }
 
             /* A row or global condition is handed its context object first, and rule
                text passes the parameters after it; a derived condition is handed
@@ -670,18 +682,39 @@ final class StaticSchemaScanner
 
     /**
      * The key an attribute gives, or else the one the method's name gives: its
-     * name in snake case, as the schema class derives it.
+     * name in snake case, as the schema class derives it. Null when the key is
+     * given but is not a name the source can give, such as an expression it
+     * cannot work out, or an empty string, which the attribute refuses: the
+     * method's name is not the key then.
      *
-     * @param mixed $given The attribute's `key` argument.
+     * @param mixed $given The attribute's `key` argument, as {@see argumentOf()}
+     *   reads it.
      * @param string $methodName The method's name.
      */
-    private static function keyOf(mixed $given, string $methodName): string
+    private static function keyOf(mixed $given, string $methodName): ?string
     {
-        if (is_string($given) && $given !== '') {
-            return $given;
+        if ($given === null) {
+            return strtolower((string) preg_replace('/(.)(?=[A-Z])/u', '$1_', $methodName));
         }
 
-        return strtolower((string) preg_replace('/(.)(?=[A-Z])/u', '$1_', $methodName));
+        return is_string($given) && $given !== '' ? $given : null;
+    }
+
+    /**
+     * The argument $attribute passes as $name, or else at $position, as PHP
+     * evaluates it before the attribute receives it: with its references to
+     * constants followed and its spreads spread. Null when it passes none; a
+     * {@see PhpExpression} when its source cannot give it.
+     *
+     * @param PhpClass $owner The class the attribute is written in, which `self`
+     *   names.
+     * @param PhpAttribute $attribute The attribute.
+     * @param string $name The parameter's name.
+     * @param int $position Its 0-based position.
+     */
+    private function argumentOf(PhpClass $owner, PhpAttribute $attribute, string $name, int $position): mixed
+    {
+        return $this->evaluated($owner, $attribute->argument($name, $position), 0);
     }
 
     /**

@@ -156,16 +156,27 @@ function libraryPageConstants(): array
     );
 }
 
-it('reads every constant of the library fixture as the engine reads it by reflection', function () {
+/**
+ * The library fixture's `pages` schema as the engine reads it by reflection,
+ * its classes loaded from the fixture's source.
+ */
+function libraryPagesByReflection(): \Warrant\Schema\Types\Classes\Schema
+{
     spl_autoload_register(static function (string $class): void {
-        if (str_starts_with($class, 'LibraryApp\\')) {
-            require_once fixtureRoot('library').'/app/'.str_replace('\\', '/', substr($class, strlen('LibraryApp\\'))).'.php';
+        $file = fixtureRoot('library').'/app/'.str_replace('\\', '/', substr($class, strlen('LibraryApp\\'))).'.php';
+
+        if (str_starts_with($class, 'LibraryApp\\') && is_file($file)) {
+            require_once $file;
         }
     });
 
+    return (new ReflectionClass('LibraryApp\Schemas\PageSchema'))->newInstanceWithoutConstructor();
+}
+
+it('reads every constant of the library fixture as the engine reads it by reflection', function () {
     $engine = [];
 
-    foreach ((new ReflectionClass('LibraryApp\Schemas\PageSchema'))->newInstanceWithoutConstructor()->constants() as $definition) {
+    foreach (libraryPagesByReflection()->constants() as $definition) {
         $engine[$definition->name] = $definition->value;
     }
 
@@ -239,4 +250,49 @@ it('names a #[Constant] whose explicit name is another constant by that constant
 
 it('leaves out a #[Constant] whose explicit name is an expression it cannot work out, rather than guess its name', function () {
     expect(libraryPageConstants())->not->toHaveKeys(['named_by_expression', 'named_by_expression']);
+});
+
+it('reads the library fixture\'s abilities, conditions, templates and relations as the engine reads them, but for the one keyed by an expression', function () {
+    $engine = Warrant\Schema\Vocabulary::of(libraryPagesByReflection());
+    $scanned = fixtureVocabulary('library')->schema('pages')->vocabulary;
+
+    expect($scanned->abilityNames())->toEqualCanonicalizing($engine->abilityNames())
+        ->and($scanned->conditionKeys())->toEqualCanonicalizing(array_values(array_diff($engine->conditionKeys(), ['keyed_by_expression'])))
+        ->and($scanned->ruleTemplateKeys())->toEqualCanonicalizing($engine->ruleTemplateKeys())
+        ->and($scanned->rowRelationKeys())->toEqualCanonicalizing($engine->rowRelationKeys());
+
+    foreach ($engine->abilityNames() as $name) {
+        expect($scanned->ability($name)?->requiredContext)->toBe($engine->ability($name)->requiredContext, "ability [{$name}]");
+    }
+
+    foreach ($engine->ruleTemplateKeys() as $key) {
+        expect($scanned->ruleTemplate($key)?->callOncePerAbility)->toBe($engine->ruleTemplate($key)->callOncePerAbility, "template [{$key}]");
+    }
+
+    foreach ($engine->rowRelationKeys() as $key) {
+        expect($scanned->rowRelation($key)?->targetSchemaClass)->toBe($engine->rowRelation($key)->targetSchemaClass, "relation [{$key}]");
+    }
+});
+
+it('takes a condition\'s, template\'s or relation\'s key from the constant its attribute names', function () {
+    $pages = fixtureVocabulary('library')->schema('pages')->vocabulary;
+
+    expect($pages->condition('on_page')?->methodName)->toBe('keyedByConstant')
+        ->and($pages->condition('keyed_by_constant'))->toBeNull()
+        ->and($pages->ruleTemplate('page_template')?->methodName)->toBe('templateKeyedByConstant')
+        ->and($pages->ruleTemplate('template_keyed_by_constant'))->toBeNull()
+        ->and($pages->rowRelation('home_shelf')?->targetSchemaClass)->toBe('LibraryApp\Schemas\ShelfSchema')
+        ->and($pages->rowRelation('relation_keyed_by_constant'))->toBeNull();
+});
+
+it('takes callOncePerAbility and required context from the constants an attribute names', function () {
+    $pages = fixtureVocabulary('library')->schema('pages')->vocabulary;
+
+    expect($pages->ruleTemplate('page_template')?->callOncePerAbility)->toBeTrue()
+        ->and($pages->ability('publish')?->requiredContext)->toBe(['tenant']);
+});
+
+it('leaves out a condition whose key is an expression it cannot work out, rather than key it by its method', function () {
+    expect(fixtureVocabulary('library')->schema('pages')->vocabulary->conditionKeys())
+        ->not->toContain('keyed_by_expression');
 });

@@ -22,7 +22,10 @@ The VS Code extension keeps its own changelog in `editors/vscode/CHANGELOG.md`.
   such as `\u{e9}` and `\$` read as their real values; `null` reads as a known
   value; constants come from the interfaces a schema implements, and never from
   a parent's private ones; and a `#[Constant]` named by another constant, as
-  `#[Constant(self::NAME)]`, takes that constant's value as its name.
+  `#[Constant(self::NAME)]`, takes that constant's value as its name. So does an
+  attribute's key, schema, `callOncePerAbility` or `requiredContext` written as a
+  constant, as `#[RowCondition(self::KEY)]`; a key the source cannot give leaves
+  the condition, template or relation out rather than keying it by its method.
 - Hover shows a constant whose value is an expression as it is written.
 - Completion offers no constants after `<schema>.` where abilities go.
 - A constant holding `INF` or `NAN` no longer stops the language server reading
