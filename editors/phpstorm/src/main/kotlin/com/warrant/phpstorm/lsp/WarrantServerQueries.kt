@@ -180,10 +180,16 @@ open class WarrantServerQueries(private val project: Project) {
         }
     }
 
-    /** The file a URI the server gave names. */
+    /**
+     * The file a URI the server gave names, as the VFS already knows it.
+     *
+     * The lookup never refreshes the VFS: references resolve under a read lock,
+     * where a synchronous refresh can deadlock. A file the server names is one
+     * of the project's own, which the VFS has seen.
+     */
     open fun fileOf(uri: String): VirtualFile? =
         runningServer()?.descriptor?.findFileByUri(uri)
-            ?: runCatching { VfsUtil.findFile(Path.of(URI(uri)), true) }.getOrNull()
+            ?: runCatching { VfsUtil.findFile(Path.of(URI(uri)), false) }.getOrNull()
 
     private fun runningServer(): LspServer? =
         LspServerManager.getInstance(project)

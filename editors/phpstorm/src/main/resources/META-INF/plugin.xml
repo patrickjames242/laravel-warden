@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>com.patrickhanna.warrant</id>
     <name>Warrant for Laravel</name>
-    <version>0.13.0</version>
+    <version>0.14.0</version>
     <vendor email="patrick@platoalpha.com">Patrick Hanna</vendor>
 
     <description><![CDATA[
@@ -25,6 +25,11 @@
 
     <change-notes><![CDATA[
         <ul>
+            <li><b>0.14.0</b> &mdash; Colour schema constants, bare or written as
+                <code>&lt;schema&gt;.&lt;name&gt;</code>. Go from a constant in rule text to its
+                <code>#[Constant]</code> declaration, and find its uses in rule text from that
+                declaration. A constant is not renamed with its uses. Going to a declaration from rule text no
+                longer raises an IDE error about a synchronous refresh under a read lock.</li>
             <li><b>0.13.0</b> &mdash; Colour <code>its</code>, <code>any</code>, <code>all</code>
                 and <code>of</code> as keywords, for <code>its &lt;relation&gt;</code> and the
                 <code>any of</code> and <code>all of</code> quantifiers. Rename a row relation with
