@@ -118,9 +118,8 @@ Granting and denying one ability in the same rule is fine, as is naming it again
 in another rule.
 
 The list is judged as it is written. A [binding](/rules/values/#abilities-from-a-binding)
-or a [constant](/schemas/constants/#groups-of-abilities) written twice is a
-mistake, as is one written beside `*`. One whose value repeats a name written
-beside it is not.
+written twice is a mistake, as is one written beside `*`. One whose value
+repeats a name written beside it is not.
 
 ```text
 Ability [view] is written more than once among the abilities this rule grants; write it once.

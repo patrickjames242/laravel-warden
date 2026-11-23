@@ -40,8 +40,8 @@ final class Hover
 
         /* A condition, template or constant is described where it is declared,
            which may be a global schema rather than the schema the text is
-           about. A name naming a constant is described as one wherever it is
-           written, and a constant naming an ability as that ability. */
+           about. An ability written as an argument is a constant, and is
+           described as the ability it is. */
         $declared = $located->declared($workspace->vocabulary());
         $schema = $declared[0] ?? ($context->nameSchemaKey === null ? null : $workspace->vocabulary()->schema($context->nameSchemaKey));
         $slot = match (true) {

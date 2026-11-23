@@ -42,10 +42,9 @@ can_or_cannot_clause = "they" ( "can" ability ( "," ability )*
                               | "cannot" ability ( "," ability )* ( "because" message )? ) ;
                 (* inside an ability block the ability list is omitted *)
 
-ability       = IDENTIFIER | "*" | NAMED_BINDING | PREFIXED_CONSTANT ;
-                (* a binding's or constant's value is an ability name, "*",
-                   or a list of them, spliced in where it stands. A bare
-                   IDENTIFIER the schema declares no ability by is a constant *)
+ability       = IDENTIFIER | "*" | NAMED_BINDING ;
+                (* a binding's value is an ability name, "*", or a list of
+                   them, spliced in where it stands *)
 message       = STRING | NAMED_BINDING | CONSTANT ;
 
 expr          = or ;
@@ -57,9 +56,8 @@ primary       = "(" expr ")" | can_ref | check_ref | condition ;
 condition     = IDENTIFIER ( "(" ( arg ( "," arg )* )? ")" )? ;
 can_ref       = "can" "(" can_ability ( "for" handle ( "with" with_map )? )? ")"
               | "can" can_ability ;
-can_ability   = IDENTIFIER | NAMED_BINDING | PREFIXED_CONSTANT ;
-                (* one ability: a binding's or constant's value is one
-                   ability name *)
+can_ability   = IDENTIFIER | NAMED_BINDING ;
+                (* one ability: a binding's value is one ability name *)
 check_ref     = "check" "(" expr "for" handle ( "with" with_map )? ")" ;
 handle        = ( ( "any" | "all" ) "of" )?
                 ( "its" IDENTIFIER | IDENTIFIER ( "(" ( arg ( "," arg )* )? ")" )? )
@@ -77,7 +75,6 @@ arg           = STRING | INT | FLOAT | BOOL | NULL
 
 CONSTANT          = [ IDENTIFIER "." ] IDENTIFIER ;
                     (* a schema constant; the prefix is a schema key *)
-PREFIXED_CONSTANT = IDENTIFIER "." IDENTIFIER ;
 CONTEXT_REF       = "@context" IDENTIFIER ;
 COLUMN_REF        = "@column" IDENTIFIER [ "." IDENTIFIER ] ;
 SQL_REF           = "@sql" ( STRING | NAMED_BINDING | CONSTANT ) ;

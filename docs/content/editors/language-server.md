@@ -31,8 +31,7 @@ its other packages and its extensions do not matter to it.
 - **Completion** of whatever fits where the cursor is: abilities after
   `they can`, conditions after `if`, schemas after `for`, templates after
   `@include`, context keys after `@context`, constants in an argument, and a
-  schema's own constants after its key and a dot. Where abilities go it also
-  offers the constants that may name them. In a `can(...)` or `check(...)`
+  schema's own constants after its key and a dot. In a `can(...)` or `check(...)`
   handle it offers `any of` and `all of`, `its` when the schema declares a row
   relation, and the relations after `its`; after a quantifier, only schemas with
   rows. A condition or template that takes

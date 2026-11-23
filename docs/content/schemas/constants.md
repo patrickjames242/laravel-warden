@@ -2,7 +2,7 @@
 banner:
   content: 'Laravel Warrant is in <strong>beta</strong> and still being tested — expect API changes between releases. <a href="https://github.com/patrickjames242/laravel-warrant/issues">Report an issue</a>.'
 title: Constants
-description: Name a fixed value once in a schema, pass it to conditions by name, and group abilities.
+description: Name a fixed value once in a schema, and pass it to conditions by name.
 sidebar:
   order: 3
 ---
@@ -22,20 +22,16 @@ final class PayrollSchema extends ModelSchema
 
     #[Constant]
     public const PAYROLL_MODULE = 'payroll';
-
-    #[Constant]
-    public const EDITORS = [self::VIEW, self::EDIT];
 }
 ```
 
 A rule then names the constant wherever it would write the value:
 
 ```warrant
-if module_enabled(payroll_module) they can editors
+if module_enabled(payroll_module) they can view
 ```
 
-`module_enabled` receives `'payroll'`, and the rule grants `view` and `edit`, as
-if both had been written out.
+`module_enabled` receives `'payroll'`.
 
 ## Names
 
@@ -74,7 +70,7 @@ one:
 
 ```text
 An @sql constant must be a string, but [current_period] is int.
-A denial message must be a string, but constant [editors] is array.
+A denial message must be a string, but constant [module_ids] is array.
 ```
 
 ## How a name is found
@@ -143,53 +139,19 @@ public function hasStatus(RowConditionContext $c, Status $status): Builder
 Laravel turns a backed enum into its value when it binds the query, so the
 condition can pass the case straight to `where()`.
 
-## Groups of abilities
+## Not where abilities go
 
-A constant also stands wherever an ability does: in a `they can` or `they cannot`
-list, an ability block header, an `@include`'s `for` list and a `can(...)`. It
-works exactly as a [binding standing for abilities](/rules/values/#abilities-from-a-binding)
-does. A list is spliced into the list where the constant stands, so a constant
-holding a list of abilities is a group you grant, deny and check as one:
-
-```php
-#[Constant] public const EDITORS  = [self::VIEW, self::EDIT];
-#[Constant] public const REVIEWER = self::APPROVE;
-#[Constant] public const ALL      = ['*'];
-```
-
-```warrant
-if is_editor they can editors, archive
-can they editors { if is_owner they can }
-@include owner_only for editors
-if is_admin they can all
-if can(reviewer) they can view
-```
-
-A bare name where an ability goes is the ability when the schema declares one of
-that name, and otherwise the constant of that name, looked up as above. A string
-constant names one ability, and `can(...)` asks about one, so a list there is a
-mistake.
-
-The value must name at least one ability, and every ability it names must be one
-the schema declares:
+A constant stands only where an argument does. An ability list and a `can(...)`
+name abilities, so a constant's name there is an ability the schema does not
+declare:
 
 ```text
-The constant [teams] stands in an ability list, so its value is an ability name or a non-empty list of them; got a list holding int.
-The constant [editors] stands for the one ability a can(...) reference asks about, so its value is an ability name; got array.
-Ability [publish] is not declared by the schema.
+Ability [editors] is not declared by the schema.
 ```
 
-The abilities of a `can(... for <schema>)` belong to the schema it names, so a
-constant there is looked up from that schema, then the globals:
-
-```warrant
-# folders' own `sharer`, not this schema's.
-if can(sharer for folders(@context folder_id)) they can view
-```
-
-[Each ability once](/rules/basics/#each-ability-once) is judged on the list as
-written, never on what a constant holds: `they can view, editors` is fine, while
-`they can editors, editors` names one constant twice.
+To give a rule a list of abilities that changes from call to call, bind it:
+a [binding standing for abilities](/rules/values/#abilities-from-a-binding)
+is spliced into the list where it stands.
 
 ## Abilities are constants
 
@@ -217,12 +179,12 @@ No two [global schemas](/schemas/global-schemas/#no-two-globals-share-a-name)
 may declare the same constant, as for conditions and templates.
 
 A constant may share its name with a condition or a template. A constant is read
-only where an argument or an ability goes, and a condition only where a condition
-goes, so the two never meet.
+only where an argument goes, and a condition only where a condition goes, so the
+two never meet.
 
 ## In the editor
 
 The [language server](/editors/language-server/) completes constants, shows a
 constant's value on hover, jumps to its PHP declaration and finds every use of
-it. A bare constant looks like a condition or an ability to a grammar, so the
+it. A bare constant looks like a condition to a grammar, so the
 language server colours it as a constant itself.

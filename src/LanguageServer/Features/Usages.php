@@ -31,8 +31,7 @@ final class Usages
     /**
      * The condition, template, ability or constant named at $position, and what
      * declares it: null when the position is on none, or its declaration is not
-     * known. A name standing for a constant is that constant wherever it is
-     * written, an ability list included.
+     * known.
      *
      * @param Workspace $workspace What the server knows.
      * @param Document $document An open document.

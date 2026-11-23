@@ -12,14 +12,14 @@ use Warrant\DSL\Parsing\Parsers\Parser;
  * A comma-separated list of at least one ability, each a name, `*` or a
  * binding.
  *
- * @extends Parser<list<NameNode|BindingNode|\Warrant\DSL\Parsing\ASTNodes\ConstantRef>>
+ * @extends Parser<list<NameNode|BindingNode>>
  */
 final class ParseAbilityList extends Parser
 {
     use ReportsMissingSyntax;
 
     /**
-     * @return list<NameNode|BindingNode|\Warrant\DSL\Parsing\ASTNodes\ConstantRef>
+     * @return list<NameNode|BindingNode>
      */
     protected function read(): array
     {

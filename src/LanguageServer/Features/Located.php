@@ -89,9 +89,7 @@ final readonly class Located
      * position, and the schema that declares it, looked up as validation looks
      * it up: null when the position is on none of those, or no schema it is
      * looked up in declares it. A row relation is declared by the schema the
-     * rules are about, never by a global schema. A bare name where an ability
-     * goes that the schema does not declare is the constant of that name, which
-     * may name abilities.
+     * rules are about, never by a global schema, and so is an ability.
      *
      * @param VocabularyIndex $vocabulary The schemas known.
      * @return array{0: IndexedSchema, 1: Declaration}|null
@@ -107,8 +105,10 @@ final readonly class Located
             return $ownSchema === null || $declaration === null ? null : [$ownSchema, $declaration];
         }
 
-        if ($this->context->slot === SlotKind::Ability && isset($ownSchema?->abilities[$name])) {
-            return [$ownSchema, $ownSchema->abilities[$name]];
+        if ($this->context->slot === SlotKind::Ability) {
+            $declaration = $ownSchema?->abilities[$name] ?? null;
+
+            return $ownSchema === null || $declaration === null ? null : [$ownSchema, $declaration];
         }
 
         $writtenIn = $this->writtenIn($vocabulary, $this->context->nameSchemaKey);
@@ -123,7 +123,6 @@ final readonly class Located
             SlotKind::Condition => $lookup->condition($name, $writtenIn),
             SlotKind::Template => $lookup->ruleTemplate($name, $writtenIn),
             SlotKind::Constant => $prefix !== null ? $lookup->constantDeclaredBy($prefix, $name) : $lookup->constant($name, $writtenIn),
-            SlotKind::Ability => $ownSchema === null || $name === '*' ? null : $lookup->constantNamingAbilities($name, $ownSchema->vocabulary, $writtenIn),
             default => null,
         };
         $schema = $found === null ? null : $vocabulary->declaring($found);

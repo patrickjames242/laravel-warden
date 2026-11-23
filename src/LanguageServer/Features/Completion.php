@@ -11,7 +11,6 @@ use Warrant\LanguageServer\Documents\Document;
 use Warrant\LanguageServer\Vocabulary\Declaration;
 use Warrant\LanguageServer\Vocabulary\IndexedSchema;
 use Warrant\LanguageServer\Workspace;
-use Warrant\Schema\Constants\ConstantDefinition;
 use Warrant\Schema\Relations\RowRelationDefinition;
 
 /**
@@ -516,7 +515,7 @@ final class Completion
         $constants = [];
 
         foreach ($this->searched($this->writtenIn) as $schema) {
-            foreach ($this->constantItems($schema, withAbilities: true) as $item) {
+            foreach ($this->constantItems($schema) as $item) {
                 $constants[$item[0]] ??= $item;
             }
         }
@@ -539,33 +538,23 @@ final class Completion
     {
         $schema = $this->schema($schemaKey);
 
-        return $schema === null ? [] : $this->constantItems($schema, withAbilities: true);
+        return $schema === null ? [] : $this->constantItems($schema);
     }
 
     /**
-     * $schema's `#[Constant]`s as completion items, and its abilities after them
-     * when $withAbilities. Given $abilitiesOf, only the constants that may name
-     * its abilities: a list, one of its abilities' names, or one whose value is
-     * not known.
+     * $schema's `#[Constant]`s as completion items, and its abilities after them.
      *
      * @return list<array{0: string, 1: int, 2: string}>
      */
-    private function constantItems(IndexedSchema $schema, bool $withAbilities = false, ?IndexedSchema $abilitiesOf = null): array
+    private function constantItems(IndexedSchema $schema): array
     {
         $items = [];
 
         foreach ($schema->constants as $name => $declaration) {
-            $definition = $declaration->definition;
-            $namesAbilities = ! $definition instanceof ConstantDefinition || ! $definition->valueIsKnown
-                || is_array($definition->value)
-                || (is_string($definition->value) && isset($abilitiesOf?->abilities[$definition->value]));
-
-            if ($abilitiesOf === null || $namesAbilities) {
-                $items[] = [(string) $name, self::KIND_CONSTANT, self::detail('constant', $schema)];
-            }
+            $items[] = [(string) $name, self::KIND_CONSTANT, self::detail('constant', $schema)];
         }
 
-        foreach ($withAbilities ? $schema->abilities : [] as $name => $declaration) {
+        foreach ($schema->abilities as $name => $declaration) {
             $items[] = [(string) $name, self::KIND_CONSTANT, "ability of {$schema->key}"];
         }
 
@@ -691,20 +680,8 @@ final class Completion
         $items = [];
 
         foreach ($schema?->abilities ?? [] as $name => $declaration) {
-            $items[(string) $name] = [(string) $name, self::KIND_CONSTANT, "ability of {$schemaKey}"];
+            $items[] = [(string) $name, self::KIND_CONSTANT, "ability of {$schemaKey}"];
         }
-
-        /* A constant naming abilities is looked up as one written here would
-           be, from the schema they belong to when that is another's. */
-        $writtenIn = $schemaKey === $this->scopeSchemaKey || $schemaKey === null ? $this->writtenIn : new KeyedSchemaId($schemaKey);
-
-        foreach ($this->searched($writtenIn) as $searched) {
-            foreach ($schema === null ? [] : $this->constantItems($searched, abilitiesOf: $schema) as $item) {
-                $items[$item[0]] ??= $item;
-            }
-        }
-
-        $items = array_values($items);
 
         return $withWildcard ? [...$items, ['*', self::KIND_CONSTANT, 'every ability']] : $items;
     }

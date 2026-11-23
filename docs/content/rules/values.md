@@ -139,10 +139,6 @@ the same error as a written one: `Ability [%s] is not declared by the schema.`
 Each of these needs the values, so an editor, which has none, reports none of
 them. It still reads a binding as an ability wherever one may stand.
 
-A [constant holding abilities](/schemas/constants/#groups-of-abilities) stands
-wherever a binding may, with the same rules, and an editor checks it, since the
-schema gives its value.
-
 [Each ability once](/rules/basics/#each-ability-once) is judged on the list as
 written, never on what its bindings hold: `they can :editing, view` is fine even
 when `:editing` holds `view`, while `they can :editing, :editing` names one

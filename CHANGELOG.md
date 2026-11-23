@@ -4,6 +4,17 @@ Changes to the `laravel-warrant` package. Releases up to v4.3.4 are described in
 the [GitHub releases](https://github.com/patrickjames242/laravel-warrant/releases).
 The VS Code extension keeps its own changelog in `editors/vscode/CHANGELOG.md`.
 
+## Unreleased
+
+### Removed
+
+- A constant no longer stands where an ability does. An ability list, an ability
+  block header, an `@include`'s `for` list and a `can(...)` name abilities and
+  bindings alone, so `they can editors` reads `editors` as an ability, and
+  `they can billing.managers` is a syntax error. Constants stand where arguments
+  do, as before. The language server no longer offers, colours or resolves
+  constants where abilities go.
+
 ## 4.13.0 — 2026-11-23
 
 ### Added

@@ -58,8 +58,8 @@ it('offers a schema\'s own constants and abilities after its key and a dot', fun
         ->toBe(['invoice_prefix', 'ledger', 'managers', 'computed', 'status', 'manage']);
 });
 
-it('offers the abilities and the constants that may name them where abilities go', function () {
-    expect(constantCompletions('for billing { they can | }'))->toBe(['manage', 'managers', 'computed', 'status', '*']);
+it('offers abilities alone where abilities go, never constants', function () {
+    expect(constantCompletions('for billing { they can | }'))->toBe(['manage', '*']);
 });
 
 it('describes a constant on hover, with its value and docblock', function () {
@@ -71,25 +71,31 @@ it('describes a constant on hover, with its value and docblock', function () {
         ->toBe('**constant `computed` on `billing`**');
 });
 
-it('describes a group in an ability list as the constant it is, and a prefixed ability as the ability', function () {
+it('describes a constant in an ability list as the undeclared ability it is, and a prefixed ability as the ability', function () {
     expect(constantHover('for billing { if in_current_tenant they can manag|ers }'))
-        ->toBe("**constant `managers` on `billing`**\n\n`['manage', 'audit', 'review']`")
+        ->toBe('**ability `managers` on `billing`**')
         ->and(constantHover('for documents { if in_team(billing.man|age) they can view }'))
         ->toBe('**ability `manage` on `billing`**');
 });
 
-it('jumps to the PHP constant a constant names, bare in an ability list or prefixed', function () {
-    foreach (['for billing { if in_current_tenant they can manag|ers }', 'for documents { if in_team(billing.manag|ers) they can view }'] as $source) {
-        [$text, $position] = positionOfBar($source);
-        [$workspace, $document] = openInFixture('rules.warrant', $text);
-        $location = Definition::at($workspace, $document, $position);
+it('jumps to the PHP constant a constant names', function () {
+    [$text, $position] = positionOfBar('for documents { if in_team(billing.manag|ers) they can view }');
+    [$workspace, $document] = openInFixture('rules.warrant', $text);
+    $location = Definition::at($workspace, $document, $position);
 
-        expect($location['uri'])->toEndWith('BillingSchema.php')
-            ->and($location['range']['start']['line'])->toBe(23);
-    }
+    expect($location['uri'])->toEndWith('BillingSchema.php')
+        ->and($location['range']['start']['line'])->toBe(23);
 });
 
-it('finds every use of a constant, bare in an ability list and prefixed in an argument', function () {
+it('does not take a constant\'s name in an ability list to the constant', function () {
+    [$text, $position] = positionOfBar('for billing { if in_current_tenant they can manag|ers }');
+    [$workspace, $document] = openInFixture('rules.warrant', $text);
+
+    expect(Definition::at($workspace, $document, $position))->toBeNull()
+        ->and(Usages::declarationAt($workspace, $document, $position))->toBeNull();
+});
+
+it('finds every use of a constant, but not a name in an ability list that matches it', function () {
     [$workspace] = openInFixture(
         'open.warrant',
         "for billing { if in_current_tenant they can managers }\nfor documents { if in_team(billing.managers) they can view }",
@@ -101,16 +107,8 @@ it('finds every use of a constant, bare in an ability list and prefixed in an ar
         ->and($found['name'])->toBe('managers')
         ->and($found['taken'])->toBe([])
         ->and(array_map(static fn (array $usage): array => $usage['range']['start'], $found['usages']))->toBe([
-            ['line' => 0, 'character' => 44],
             ['line' => 1, 'character' => 35],
         ]);
-});
-
-it('names the constant a name in an ability list stands for as its declaration', function () {
-    [$text, $position] = positionOfBar('for billing { if in_current_tenant they can manag|ers }');
-    [$workspace, $document] = openInFixture('rules.warrant', $text);
-
-    expect(Usages::declarationAt($workspace, $document, $position))->toMatchArray(['kind' => 'constant', 'name' => 'managers', 'member' => 'MANAGERS']);
 });
 
 it('offers the closest constants for one that is not declared, bare or prefixed', function () {
@@ -118,14 +116,13 @@ it('offers the closest constants for one that is not declared, bare or prefixed'
         ->and(constantFixes('for documents { if in_team(billing.invoice_prefx) they can view }'))->toBe(["Change to 'invoice_prefix'"]);
 });
 
-it('colours constants, their schema prefixes, and groups in ability lists, but not abilities', function () {
+it('colours constants and their schema prefixes, but not abilities', function () {
     [$workspace, $document] = openInFixture(
         'rules.warrant',
         "for billing { if in_current_tenant they can managers, manage }\nfor documents { if in_team(billing.invoice_prefix, tenant_source) they can view }",
     );
 
     expect(SemanticTokens::of($workspace, $document))->toBe([
-        0, 44, 8, 0, 1,
         1, 27, 7, 1, 0,
         0, 8, 14, 0, 1,
         0, 16, 13, 0, 1,

@@ -67,7 +67,6 @@ use Warrant\Schema\Constants\Constant;
 
 #[Constant]           public const PAYROLL_MODULE = 'payroll';            // payroll_module
 #[Constant('module')] public const REPORTS_MODULE = 'reports';            // module
-#[Constant]           public const EDITORS        = [self::VIEW, self::EDIT];
 ```
 
 A constant may not also carry an ability attribute, and no two constants of a
