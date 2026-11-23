@@ -186,5 +186,6 @@ two never meet.
 
 The [language server](/editors/language-server/) completes constants, shows a
 constant's value on hover, jumps to its PHP declaration and finds every use of
-it. A bare constant looks like a condition to a grammar, so the
+it. A value written as an expression, such as `'pay' . 'roll'`, is shown as
+written until the application has been read. A bare constant looks like a condition to a grammar, so the
 language server colours it as a constant itself.

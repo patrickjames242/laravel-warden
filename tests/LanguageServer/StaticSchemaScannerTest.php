@@ -140,3 +140,103 @@ it('reads a #[Constant] whose value its source cannot give as one whose value is
     expect($billing->constant('computed')?->valueIsKnown)->toBeFalse()
         ->and($billing->constant('status')?->valueIsKnown)->toBeFalse();
 });
+
+// -- constants, against the library fixture -----------------------------------
+
+/**
+ * The library fixture's `pages` constants, read from source, by name.
+ *
+ * @return array<string, \Warrant\Schema\Constants\ConstantDefinition>
+ */
+function libraryPageConstants(): array
+{
+    return array_map(
+        static fn ($declaration) => $declaration->definition,
+        fixtureVocabulary('library')->schema('pages')->constants,
+    );
+}
+
+it('reads every constant of the library fixture as the engine reads it by reflection', function () {
+    spl_autoload_register(static function (string $class): void {
+        if (str_starts_with($class, 'LibraryApp\\')) {
+            require_once fixtureRoot('library').'/app/'.str_replace('\\', '/', substr($class, strlen('LibraryApp\\'))).'.php';
+        }
+    });
+
+    $engine = [];
+
+    foreach ((new ReflectionClass('LibraryApp\Schemas\PageSchema'))->newInstanceWithoutConstructor()->constants() as $definition) {
+        $engine[$definition->name] = $definition->value;
+    }
+
+    $scanned = libraryPageConstants();
+
+    // The one name the source cannot give is the one written as an expression.
+    expect(array_keys($scanned))->toEqualCanonicalizing(array_values(array_diff(array_keys($engine), ['named_by_expression'])));
+
+    foreach ($scanned as $name => $definition) {
+        if ($definition->valueIsKnown) {
+            expect($definition->value)->toBe($engine[$name], "constant [{$name}]");
+        }
+    }
+});
+
+it('reads integers in every base and with separators, and floats, as PHP does', function (string $name, int|float $value) {
+    expect(libraryPageConstants()[$name]->value)->toBe($value)
+        ->and(libraryPageConstants()[$name]->valueIsKnown)->toBeTrue();
+})->with([
+    ['hex', 0x1F],
+    ['big', 1_000],
+    ['octal', 0o17],
+    ['legacy_octal', 017],
+    ['binary', 0b101],
+    ['ratio', 1_000.5],
+    ['huge', 0xFFFFFFFFFFFFFFFF],
+]);
+
+it('reads the escapes of a double-quoted string as PHP does', function () {
+    expect(libraryPageConstants()['unicode']->value)->toBe("caf\u{e9}")
+        ->and(libraryPageConstants()['dollar']->value)->toBe('a$b');
+});
+
+it('reads null as a value that is known, alone and in a list', function () {
+    expect(libraryPageConstants()['nothing']->valueIsKnown)->toBeTrue()
+        ->and(libraryPageConstants()['nothing']->value)->toBeNull()
+        ->and(libraryPageConstants()['nulls']->value)->toBe([null, 'x']);
+});
+
+it('reads a keyed array as a value that is not known', function () {
+    expect(libraryPageConstants()['keyed']->valueIsKnown)->toBeFalse();
+});
+
+it('reads a list spreading a keyed array, or holding a value it cannot read, as not known, and spreads a list', function () {
+    expect(libraryPageConstants()['spread_keyed']->valueIsKnown)->toBeFalse()
+        ->and(libraryPageConstants()['holds_computed']->valueIsKnown)->toBeFalse()
+        ->and(libraryPageConstants()['spread_list']->value)->toBe(['view', 'edit', 'archive']);
+});
+
+it('keeps the source of a value it cannot read', function () {
+    $constants = fixtureVocabulary('library')->schema('pages')->constants;
+
+    expect($constants['computed']->written)->toBe("'com'.'puted'")
+        ->and($constants['holds_computed']->written)->toBe("[self::COMPUTED, 'x']");
+});
+
+it('reads constants from a parent, a grandparent, a trait, an interface and the interface it extends', function () {
+    expect(libraryPageConstants())->toHaveKeys(['from_parent', 'parent_protected', 'from_root', 'from_trait', 'from_interface', 'from_inner_interface'])
+        ->and(libraryPageConstants()['from_inner_interface']->value)->toBe('inner-interface');
+});
+
+it('reads a schema\'s own private constants, and none a parent or grandparent declares private or gets from its trait', function () {
+    expect(libraryPageConstants())->toHaveKey('own_private')
+        ->not->toHaveKeys(['parent_private', 'root_private', 'base_trait_private']);
+});
+
+it('names a #[Constant] whose explicit name is another constant by that constant\'s value', function () {
+    expect(libraryPageConstants())->toHaveKeys(['renamed', 'from_shelf'])
+        ->not->toHaveKeys(['from_expression', 'named_from_shelf']);
+});
+
+it('leaves out a #[Constant] whose explicit name is an expression it cannot work out, rather than guess its name', function () {
+    expect(libraryPageConstants())->not->toHaveKeys(['named_by_expression', 'named_by_expression']);
+});

@@ -6,6 +6,7 @@ use PhpToken;
 use Warrant\PhpSource\ClassFileLocator;
 use Warrant\PhpSource\PhpAttribute;
 use Warrant\PhpSource\PhpClass;
+use Warrant\PhpSource\PhpExpression;
 use Warrant\PhpSource\PhpMember;
 use Warrant\PhpSource\PhpSourceReader;
 use Warrant\Schema\Abilities\Ability;
@@ -32,8 +33,8 @@ use Warrant\Schema\RuleTemplates\RuleTemplateDefinition;
  * The schemas are the ones `config/warrant.php` registers: those keyed under
  * `schemas`, which is the only place a schema key is declared, and the global
  * schemas listed under `global`, in order. Each schema class is read from the file
- * Composer's autoload maps place it in, along with the classes it extends and the
- * traits it uses, and its vocabulary is read from its attributes as the schema
+ * Composer's autoload maps place it in, along with the classes it extends, the
+ * traits it uses and the interfaces it implements, and its vocabulary is read from its attributes as the schema
  * class reads it by reflection: abilities from constants carrying an ability
  * attribute, `#[Constant]`s from constants carrying that, and conditions and
  * templates from public methods carrying theirs.
@@ -235,16 +236,25 @@ final class StaticSchemaScanner
             $marked = $constant->attribute([Constant::class]);
 
             if ($marked !== null) {
-                $explicitName = $marked->argument('name', 0);
-                $name = ConstantName::of($constant->name, is_string($explicitName) ? $explicitName : null);
+                $explicitName = $this->evaluated($owner, $marked->argument('name', 0), 0);
+
+                /* A name given as an expression the source cannot work out is
+                   not known, and the PHP name is not it. */
+                if ($explicitName !== null && ! is_string($explicitName)) {
+                    continue;
+                }
+
+                $name = ConstantName::of($constant->name, $explicitName);
+                $isKnown = ! $value instanceof PhpExpression;
 
                 $declaredConstants[$name] = new Declaration(
                     $name,
-                    new ConstantDefinition($name, $value, $value !== null),
+                    new ConstantDefinition($name, $isKnown ? $value : null, $isKnown),
                     $owner->file,
                     $constant->line,
                     self::summary($constant->docComment),
                     member: $constant->name,
+                    written: $constant->written,
                 );
 
                 continue;
@@ -405,9 +415,12 @@ final class StaticSchemaScanner
 
     /**
      * Every constant or method $class has, its own and those of the classes it
-     * extends and the traits it uses, each with the class that declares it. A
-     * class's own member hides one of the same name further up, and nothing is
-     * read from the library's schema classes, which declare no vocabulary.
+     * extends and the traits it uses, each with the class that declares it, as
+     * reflection lists them. Constants come from the interfaces it implements
+     * too, and none that a parent class declares private, which a child does not
+     * inherit. A class's own member hides one of the same name further up, and
+     * nothing is read from the library's schema classes, which declare no
+     * vocabulary.
      *
      * @param PhpClass $class The class to read.
      * @param 'constants'|'methods' $kind Which members.
@@ -425,7 +438,11 @@ final class StaticSchemaScanner
         $seen[strtolower($class->name)] = true;
         $members = [];
 
-        $ancestors = [...($class->parent === null ? [] : [$class->parent]), ...$class->traits];
+        $ancestors = [
+            ...($kind === 'constants' ? $class->interfaces : []),
+            ...($class->parent === null ? [] : [$class->parent]),
+            ...$class->traits,
+        ];
 
         foreach ($ancestors as $ancestorName) {
             if (str_starts_with(strtolower(ltrim($ancestorName, '\\')), 'warrant\\schema\\')) {
@@ -434,9 +451,19 @@ final class StaticSchemaScanner
 
             $ancestor = $this->classNamed($ancestorName);
 
-            if ($ancestor !== null) {
-                $members = [...$members, ...$this->members($ancestor, $kind, $seen)];
+            if ($ancestor === null) {
+                continue;
             }
+
+            $inherited = $this->members($ancestor, $kind, $seen);
+
+            /* Every private member a parent has is its own or its traits', and
+               a child inherits none of them. */
+            if ($kind === 'constants' && $ancestorName === $class->parent) {
+                $inherited = array_filter($inherited, static fn (array $member): bool => ! $member[1]->isPrivate);
+            }
+
+            $members = [...$members, ...$inherited];
         }
 
         foreach ($class->{$kind} as $name => $member) {
@@ -473,8 +500,8 @@ final class StaticSchemaScanner
 
     /**
      * The value of $constant, declared on $owner, with every reference to another
-     * constant in it followed and every spread spread. Null when any part of it
-     * cannot be read from source.
+     * constant in it followed and every spread spread. A {@see PhpExpression}
+     * when any part of it cannot be read from source.
      *
      * @param PhpClass $owner The class that declares it.
      * @param PhpMember $constant The constant.
@@ -486,7 +513,8 @@ final class StaticSchemaScanner
 
     /**
      * $value, as {@see PhpSourceReader} read it in $owner, with its references
-     * followed and its spreads spread; null when any part of it cannot be read.
+     * followed and its spreads spread; a {@see PhpExpression} when any part of it
+     * cannot be read.
      *
      * @param PhpClass $owner The class $value is written in, which `self` names.
      * @param mixed $value The value as read.
@@ -502,7 +530,9 @@ final class StaticSchemaScanner
             $target = in_array($value['class'], ['self', 'static'], true) ? $owner : $this->classNamed($value['class']);
             $found = $target === null || $depth > 8 ? null : $this->members($target, 'constants')[$value['constant']] ?? null;
 
-            return $found === null ? null : $this->evaluated($found[0], $found[1]->value, $depth + 1);
+            return $found === null
+                ? new PhpExpression($value['class'].'::'.$value['constant'])
+                : $this->evaluated($found[0], $found[1]->value, $depth + 1);
         }
 
         $items = [];
@@ -511,8 +541,14 @@ final class StaticSchemaScanner
             $spread = is_array($item) && array_key_exists('spread', $item);
             $evaluated = $this->evaluated($owner, $spread ? $item['spread'] : $item, $depth);
 
-            if ($evaluated === null || ($spread && ! (is_array($evaluated) && array_is_list($evaluated)))) {
-                return null;
+            if ($evaluated instanceof PhpExpression) {
+                return $evaluated;
+            }
+
+            /* Spreading a keyed array keeps its keys, which a list read from
+               source does not hold. */
+            if ($spread && ! (is_array($evaluated) && array_is_list($evaluated))) {
+                return new PhpExpression('...');
             }
 
             array_push($items, ...($spread ? $evaluated : [$evaluated]));

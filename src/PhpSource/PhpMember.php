@@ -13,11 +13,16 @@ final readonly class PhpMember
      * @param string|null $docComment Its docblock, as written.
      * @param list<PhpAttribute> $attributes Its attributes.
      * @param mixed $value For a constant, its value as {@see PhpSourceReader::literal()}
-     *   reads it; null for a method.
+     *   reads it, a {@see PhpExpression} when it is not a literal; null for a
+     *   method.
      * @param bool $isPublic Whether it is public, as a member with no visibility is.
      * @param bool $isStatic Whether a method is static.
      * @param list<PhpParameter> $parameters A method's parameters; empty for a
      *   constant.
+     * @param bool $isPrivate Whether it is private, which a child class does not
+     *   inherit.
+     * @param string|null $written For a constant, its value as the source writes
+     *   it; null for a method.
      */
     public function __construct(
         public string $name,
@@ -28,6 +33,8 @@ final readonly class PhpMember
         public bool $isPublic = true,
         public bool $isStatic = false,
         public array $parameters = [],
+        public bool $isPrivate = false,
+        public ?string $written = null,
     ) {
     }
 

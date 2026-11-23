@@ -10,9 +10,9 @@ use PhpToken;
  * attributes.
  *
  * Only what is written as a literal is read. A constant whose value is computed,
- * or an attribute argument that is an expression, reads as null; a reference to
- * another class's constant reads as that reference, for the caller to follow,
- * and so does one spread into an array.
+ * or an attribute argument that is an expression, reads as a {@see PhpExpression}
+ * holding its source; a reference to another class's constant reads as that
+ * reference, for the caller to follow, and so does one spread into an array.
  */
 final class PhpSourceReader
 {
@@ -30,7 +30,7 @@ final class PhpSourceReader
      * @param string $file Absolute path of the file, recorded on what is read.
      * @param string $code The file's contents.
      */
-    private function __construct(private readonly string $file, string $code)
+    private function __construct(private readonly string $file, private readonly string $code)
     {
         $this->tokens = array_values(array_filter(
             PhpToken::tokenize($code),
@@ -53,11 +53,12 @@ final class PhpSourceReader
 
     /**
      * The value a run of tokens is written as, when it is a literal: a string, an
-     * integer, `true`, `false`, or a list of them. `Foo::class` reads as the class
-     * name; `Foo::BAR` reads as `['class' => 'Foo', 'constant' => 'BAR']`, the
-     * class resolved; and `...Foo::BAR` in a list reads as `['spread' => ...]`
-     * holding that reference. Anything else reads as null, and so does a list
-     * with any item that does, since the list it is written as is not known.
+     * integer, a float, `true`, `false`, `null`, or a list of them, each read as
+     * PHP reads it. `Foo::class` reads as the class name; `Foo::BAR` reads as
+     * `['class' => 'Foo', 'constant' => 'BAR']`, the class resolved; and
+     * `...Foo::BAR` in a list reads as `['spread' => ...]` holding that
+     * reference. Anything else reads as a {@see PhpExpression}, and so does a
+     * list with any item that does, since the list it is written as is not known.
      *
      * @param list<PhpToken> $tokens The value's tokens.
      */
@@ -68,10 +69,11 @@ final class PhpSourceReader
 
             return match (true) {
                 $token->is(T_CONSTANT_ENCAPSED_STRING) => self::unquote($token->text),
-                $token->is(T_LNUMBER) => (int) $token->text,
+                $token->is([T_LNUMBER, T_DNUMBER]) => self::number($token->text),
                 $token->is(T_STRING) && strtolower($token->text) === 'true' => true,
                 $token->is(T_STRING) && strtolower($token->text) === 'false' => false,
-                default => null,
+                $token->is(T_STRING) && strtolower($token->text) === 'null' => null,
+                default => new PhpExpression($this->sourceOf($tokens)),
             };
         }
 
@@ -87,7 +89,7 @@ final class PhpSourceReader
         $isArray = $first !== null && ($first->text === '[' || $first->is(T_ARRAY));
 
         if (! $isArray) {
-            return null;
+            return new PhpExpression($this->sourceOf($tokens));
         }
 
         $inner = $first->text === '[' ? array_slice($tokens, 1, -1) : array_slice($tokens, 2, -1);
@@ -97,14 +99,58 @@ final class PhpSourceReader
             $spread = $item[0]->is(T_ELLIPSIS);
             $value = $this->literal($spread ? array_slice($item, 1) : $item);
 
-            if ($value === null) {
-                return null;
+            if ($value instanceof PhpExpression) {
+                return new PhpExpression($this->sourceOf($tokens));
             }
 
             $items[] = $spread ? ['spread' => $value] : $value;
         }
 
         return $items;
+    }
+
+    /**
+     * The source $tokens are written as, from the first to the last, whitespace
+     * and comments between them included.
+     *
+     * @param list<PhpToken> $tokens A run of tokens, in order.
+     */
+    private function sourceOf(array $tokens): string
+    {
+        if ($tokens === []) {
+            return '';
+        }
+
+        $last = $tokens[array_key_last($tokens)];
+
+        return substr($this->code, $tokens[0]->pos, $last->pos + strlen($last->text) - $tokens[0]->pos);
+    }
+
+    /**
+     * The number a numeric literal is written as: an integer in decimal,
+     * hexadecimal (`0x`), octal (`0o` or a leading `0`) or binary (`0b`), or a
+     * float with a point or an exponent, with any `_` separators. An integer too
+     * large for an int is a float, as it is to PHP, which tokenizes it as one.
+     *
+     * @param string $written The literal as written.
+     */
+    private static function number(string $written): int|float
+    {
+        $digits = strtolower(str_replace('_', '', $written));
+        $prefixed = in_array(substr($digits, 0, 2), ['0x', '0b', '0o'], true);
+
+        if (! $prefixed && strpbrk($digits, '.e') !== false) {
+            return (float) $digits;
+        }
+
+        return match (true) {
+            str_starts_with($digits, '0x') => hexdec(substr($digits, 2)),
+            str_starts_with($digits, '0b') => bindec(substr($digits, 2)),
+            str_starts_with($digits, '0o') => octdec(substr($digits, 2)),
+            strlen($digits) > 1 && $digits[0] === '0' => octdec(substr($digits, 1)),
+            filter_var($digits, FILTER_VALIDATE_INT) !== false => (int) $digits,
+            default => (float) $digits,
+        };
     }
 
     /**
@@ -119,7 +165,44 @@ final class PhpSourceReader
 
         return $quoted[0] === "'"
             ? strtr($body, ['\\\\' => '\\', "\\'" => "'"])
-            : stripcslashes($body);
+            : self::doubleQuoted($body);
+    }
+
+    /**
+     * $body with the escapes a double-quoted string reads replaced, as PHP
+     * replaces them. A backslash before anything else stays, as it does in PHP.
+     *
+     * @param string $body The string as written, without its quotes.
+     */
+    private static function doubleQuoted(string $body): string
+    {
+        $simple = ['n' => "\n", 't' => "\t", 'r' => "\r", 'v' => "\v", 'e' => "\e", 'f' => "\f", '\\' => '\\', '$' => '$', '"' => '"'];
+
+        return (string) preg_replace_callback(
+            '/\\\\(?:u\{([0-9a-fA-F]+)\}|x([0-9a-fA-F]{1,2})|([0-7]{1,3})|(.))/s',
+            static fn (array $m): string => match (true) {
+                ($m[1] ?? '') !== '' => self::utf8(hexdec($m[1])),
+                ($m[2] ?? '') !== '' => chr(hexdec($m[2])),
+                ($m[3] ?? '') !== '' => chr(octdec($m[3]) % 256),
+                default => $simple[$m[4]] ?? '\\'.$m[4],
+            },
+            $body,
+        );
+    }
+
+    /**
+     * The UTF-8 bytes of the code point $codePoint, as `\u{...}` writes it.
+     */
+    private static function utf8(int|float $codePoint): string
+    {
+        $codePoint = (int) $codePoint;
+
+        return match (true) {
+            $codePoint < 0x80 => chr($codePoint),
+            $codePoint < 0x800 => chr(0xC0 | $codePoint >> 6).chr(0x80 | $codePoint & 0x3F),
+            $codePoint < 0x10000 => chr(0xE0 | $codePoint >> 12).chr(0x80 | $codePoint >> 6 & 0x3F).chr(0x80 | $codePoint & 0x3F),
+            default => chr(0xF0 | $codePoint >> 18).chr(0x80 | $codePoint >> 12 & 0x3F).chr(0x80 | $codePoint >> 6 & 0x3F).chr(0x80 | $codePoint & 0x3F),
+        };
     }
 
     /**
@@ -250,6 +333,7 @@ final class PhpSourceReader
         $attributes = [];
         $doc = null;
         $public = true;
+        $private = false;
         $static = false;
 
         for ($j = $i + 1; $j < $close; $j++) {
@@ -263,6 +347,7 @@ final class PhpSourceReader
                 $j = $end;
             } elseif ($token->is([T_PRIVATE, T_PROTECTED])) {
                 $public = false;
+                $private = $token->is(T_PRIVATE);
             } elseif ($token->is(T_STATIC)) {
                 $static = true;
             } elseif ($token->is(T_USE)) {
@@ -276,9 +361,9 @@ final class PhpSourceReader
                     $j = $this->matching($j);
                 }
             } elseif ($token->is(T_CONST)) {
-                $j = $this->readConstants($j, $close, $doc, $attributes, $public, $constants);
+                $j = $this->readConstants($j, $close, $doc, $attributes, $public, $private, $constants);
             } elseif ($token->is(T_FUNCTION)) {
-                [$method, $j] = $this->readMethod($j, $doc, $attributes, $public, $static);
+                [$method, $j] = $this->readMethod($j, $doc, $attributes, $public, $private, $static);
 
                 if ($method !== null) {
                     $methods[$method->name] = $method;
@@ -293,6 +378,7 @@ final class PhpSourceReader
                 $attributes = [];
                 $doc = null;
                 $public = true;
+                $private = false;
                 $static = false;
             }
         }
@@ -312,9 +398,10 @@ final class PhpSourceReader
      * @param string|null $doc The docblock written before the statement.
      * @param list<PhpAttribute> $attributes The attributes written before it.
      * @param bool $public Whether the statement declares public constants.
+     * @param bool $private Whether it declares private ones.
      * @param array<string, PhpMember> $constants Where each constant is put, by name.
      */
-    private function readConstants(int $i, int $close, ?string $doc, array $attributes, bool $public, array &$constants): int
+    private function readConstants(int $i, int $close, ?string $doc, array $attributes, bool $public, bool $private, array &$constants): int
     {
         $end = $this->skipTo($i, ';', $close);
 
@@ -333,13 +420,16 @@ final class PhpSourceReader
             }
 
             $nameToken = $declaration[$equals - 1];
+            $value = array_slice($declaration, $equals + 1);
             $constants[$nameToken->text] = new PhpMember(
                 $nameToken->text,
                 $nameToken->line,
                 $doc,
                 $attributes,
-                $this->literal(array_slice($declaration, $equals + 1)),
+                $this->literal($value),
                 $public,
+                isPrivate: $private,
+                written: $this->sourceOf($value),
             );
         }
 
@@ -353,11 +443,12 @@ final class PhpSourceReader
      * @param string|null $doc The docblock written before it.
      * @param list<PhpAttribute> $attributes The attributes written before it.
      * @param bool $public Whether it is public.
+     * @param bool $private Whether it is private.
      * @param bool $static Whether it is static.
      * @return array{0: ?PhpMember, 1: int} The method, and the index its
      *   declaration ends at.
      */
-    private function readMethod(int $i, ?string $doc, array $attributes, bool $public, bool $static): array
+    private function readMethod(int $i, ?string $doc, array $attributes, bool $public, bool $private, bool $static): array
     {
         $i++;
 
@@ -393,7 +484,7 @@ final class PhpSourceReader
             $end = $this->matching($end);
         }
 
-        return [new PhpMember($nameToken->text, $nameToken->line, $doc, $attributes, null, $public, $static, $parameters), $end];
+        return [new PhpMember($nameToken->text, $nameToken->line, $doc, $attributes, null, $public, $static, $parameters, $private), $end];
     }
 
     /**

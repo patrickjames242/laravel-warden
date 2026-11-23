@@ -163,7 +163,7 @@ final class Completion
             $p1 === TokenType::CONTEXT_REF => $this->contextKeys($this->scopeSchemaKey),
             $p1 === TokenType::INCLUDE_REF => $this->templates(),
             $p1 === TokenType::COLUMN_REF => $this->frames(),
-            $p1 === TokenType::DOT && $p2 === TokenType::IDENTIFIER && $this->back(3) !== TokenType::COLUMN_REF
+            $p1 === TokenType::DOT && $p2 === TokenType::IDENTIFIER && $this->prefixStandsForConstant()
                 => $this->constantsDeclaredBy($this->before[count($this->before) - 2]->lexeme),
             $p1 === TokenType::AS, $p1 === TokenType::DOT, $p1 === TokenType::BECAUSE, $p1 === TokenType::OTHERWISE => [],
             $p1 === TokenType::FOR => $this->afterFor(),
@@ -188,6 +188,22 @@ final class Completion
             $p1 === null && $this->isCondition => $this->expressionStart(),
             $p1 === null, $p1 === TokenType::LBRACE => $this->entryStart(topLevel: $p1 === null),
             default => $this->afterOperand(),
+        };
+    }
+
+    /**
+     * Whether the `<name>.` just before the cursor is written where a constant
+     * may stand: a condition's or handle's argument, a context map value, an
+     * `@sql` body or a denial message. Anywhere else, such as an ability list
+     * or the ability of a `can(...)`, a prefixed name is not one.
+     */
+    private function prefixStandsForConstant(): bool
+    {
+        return match ($this->back(3)) {
+            TokenType::EQUALS, TokenType::SQL_REF, TokenType::BECAUSE => true,
+            TokenType::LPAREN => $this->back(4) === TokenType::IDENTIFIER,
+            TokenType::COMMA => $this->depth(TokenType::LPAREN, TokenType::RPAREN) > 0,
+            default => false,
         };
     }
 

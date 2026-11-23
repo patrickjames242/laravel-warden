@@ -80,6 +80,53 @@ final class SchemaConstantReservedAbilitySchema extends RowlessSchema
     public const TRUE = 'true';
 }
 
+final class SchemaConstantReservedOrSchema extends RowlessSchema
+{
+    #[Constant]
+    public const OR = 'or';
+}
+
+final class SchemaConstantReservedOtherwiseSchema extends RowlessSchema
+{
+    #[Constant]
+    public const OTHERWISE = 'x';
+}
+
+final class SchemaConstantReservedWhenSchema extends RowlessSchema
+{
+    #[Ability]
+    public const WHEN = 'when';
+}
+
+trait SchemaConstantDeclaresTraitConstants
+{
+    #[Constant]
+    public const FROM_TRAIT = 'trait-value';
+}
+
+interface SchemaConstantDeclaresInterfaceConstants
+{
+    #[Constant]
+    public const FROM_INTERFACE = 'interface-value';
+}
+
+abstract class SchemaConstantBaseSchema extends RowlessSchema
+{
+    #[Constant]
+    public const FROM_PARENT = 'parent-value';
+
+    #[Constant]
+    public const OVERRIDDEN = 'parent';
+}
+
+final class SchemaConstantInheritingSchema extends SchemaConstantBaseSchema implements SchemaConstantDeclaresInterfaceConstants
+{
+    use SchemaConstantDeclaresTraitConstants;
+
+    #[Constant]
+    public const OVERRIDDEN = 'child';
+}
+
 final class SchemaConstantTwiceSchema extends RowlessSchema
 {
     #[Constant]
@@ -168,6 +215,39 @@ it('refuses a constant marked both an ability and a #[Constant]', function () {
     expect(fn () => new SchemaConstantBothSchema)
         ->toThrow(InvalidArgumentException::class, 'cannot be both an ability and a #[Constant]');
 });
+
+it('names constants with digits and leading underscores predictably', function () {
+    expect(ConstantName::of('MODULE_2'))->toBe('module_2')
+        ->and(ConstantName::of('_PRIVATE'))->toBe('_private')
+        ->and(ConstantName::of('payroll2Module'))->toBe('payroll2_module');
+});
+
+
+it('refuses a constant whose capitals name is a keyword, wherever in the list of keywords it is', function () {
+    expect(fn () => new SchemaConstantReservedOrSchema)->toThrow(InvalidArgumentException::class, 'is named [or]')
+        ->and(fn () => new SchemaConstantReservedOtherwiseSchema)->toThrow(InvalidArgumentException::class, 'is named [otherwise]');
+});
+
+
+it('refuses an ability whose value is a keyword', function () {
+    expect(fn () => new SchemaConstantReservedWhenSchema)->toThrow(InvalidArgumentException::class, 'declares ability [when]');
+});
+
+
+it('reads #[Constant]s a schema inherits from its parent class, its traits and its interfaces', function () {
+    $vocabulary = Vocabulary::of(new SchemaConstantInheritingSchema);
+
+    expect($vocabulary->constant('from_parent')?->value)->toBe('parent-value')
+        ->and($vocabulary->constant('from_trait')?->value)->toBe('trait-value')
+        ->and($vocabulary->constant('from_interface')?->value)->toBe('interface-value')
+        ->and($vocabulary->constant('overridden')?->value)->toBe('child');
+});
+
+
+it('refuses an empty explicit constant name', function () {
+    expect(fn () => new Constant(''))->toThrow(InvalidArgumentException::class, 'Constant name cannot be empty.');
+});
+
 
 it('looks a bare constant up in the schema it is written in, then in the globals in order', function () {
     $lookup = schemaConstantRegistry()->constructs();

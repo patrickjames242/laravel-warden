@@ -308,3 +308,18 @@ it('completes a condition into its parentheses for an editor that takes snippets
     expect($insertOf(serve([$initialize(true), ...$messages])[0]))->toBe(['in_folder($0)', 2])
         ->and($insertOf(serve([$initialize(false), ...$messages])[0]))->toBe(['in_folder', null]);
 });
+
+it('answers semantic token requests with the legend it announced, and none for a document not open', function () {
+    $uri = Uri::fromPath(fixtureRoot().'/rules.warrant');
+
+    [$sent] = serve([
+        ...handshake(),
+        ['method' => 'textDocument/didOpen', 'params' => ['textDocument' => ['uri' => $uri, 'languageId' => 'warrant', 'version' => 1, 'text' => 'for documents { if in_team(tenant_source) they can view }']]],
+        ['id' => 2, 'method' => 'textDocument/semanticTokens/full', 'params' => ['textDocument' => ['uri' => $uri]]],
+        ['id' => 3, 'method' => 'textDocument/semanticTokens/full', 'params' => ['textDocument' => ['uri' => 'file:///not/open.warrant']]],
+    ]);
+
+    expect(responseTo($sent, 1)['result']['capabilities']['semanticTokensProvider'])->toBe(['legend' => ['tokenTypes' => ['variable', 'namespace'], 'tokenModifiers' => ['readonly']], 'full' => true])
+        ->and(responseTo($sent, 2)['result'])->toBe(['data' => [0, 27, 13, 0, 1]])
+        ->and(responseTo($sent, 3)['result'])->toBe(['data' => []]);
+});

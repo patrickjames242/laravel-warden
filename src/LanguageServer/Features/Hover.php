@@ -182,9 +182,12 @@ final class Hover
     {
         $definition = $declaration->definition;
 
-        return $definition instanceof ConstantDefinition && $definition->valueIsKnown
-            ? '`'.self::valueText($definition->value).'`'
-            : '';
+        return match (true) {
+            ! $definition instanceof ConstantDefinition => '',
+            $definition->valueIsKnown => '`'.self::valueText($definition->value).'`',
+            $declaration->written !== null => 'Written as `'.$declaration->written.'`, which is worked out when the application runs.',
+            default => '',
+        };
     }
 
     /**

@@ -146,3 +146,75 @@ class ArsDocSchema extends Warrant\Schema\Types\Classes\ModelSchema
         return $c->relatedQuery->where($c->relatedColumn('id'), $c->ownColumn('folder_id'));
     }
 }
+
+class ReaderUnwritableValuesSchema extends Warrant\Schema\Types\Classes\RowlessSchema
+{
+    #[Warrant\Schema\Constants\Constant]
+    public const CEILING = INF;
+
+    #[Warrant\Schema\Constants\Constant]
+    public const NOTHING = NAN;
+
+    #[Warrant\Schema\Constants\Constant]
+    public const FLOOR = [-INF, 1];
+
+    #[Warrant\Schema\Constants\Constant]
+    public const KEYED = ['a' => 'view', 2 => 'edit'];
+
+    #[Warrant\Schema\Constants\Constant]
+    public const WHOLE_FLOAT = 2.0;
+
+    #[Warrant\Schema\Constants\Constant]
+    public const WHOLE_FLOATS = [1.0, 2.5];
+
+    #[Warrant\Schema\Constants\Constant]
+    public const COUNT = 2;
+}
+
+/**
+ * The JSON the application reader writes for a dump holding $classes' schemas,
+ * keyed by their keys.
+ *
+ * @param array<string, class-string> $classes
+ */
+function readerJson(array $classes): string
+{
+    $describe = new ReflectionMethod(ApplicationSchemaReader::class, 'describe');
+
+    return (new ReflectionMethod(ApplicationSchemaReader::class, 'json'))
+        ->invoke(null, ['schemas' => array_map(static fn (string $class): array => $describe->invoke(null, $class), $classes)]);
+}
+
+/**
+ * $classes' schemas as the language server reads them back from the JSON.
+ *
+ * @param array<string, class-string> $classes
+ */
+function readerReadBack(array $classes): \Warrant\LanguageServer\Vocabulary\VocabularyIndex
+{
+    return ApplicationSchemaReader::indexFrom(json_decode(readerJson($classes), true)['schemas']);
+}
+
+it('writes a constant whose value JSON cannot hold, such as INF or NAN, as not known', function () {
+    $schema = readerReadBack(['unwritable' => ReaderUnwritableValuesSchema::class])->schema('unwritable');
+
+    expect($schema->vocabulary->constant('ceiling')?->valueIsKnown)->toBeFalse()
+        ->and($schema->vocabulary->constant('nothing')?->valueIsKnown)->toBeFalse()
+        ->and($schema->vocabulary->constant('floor')?->valueIsKnown)->toBeFalse();
+});
+
+it('keeps the dump readable, every other schema with it, when one schema holds INF or NAN', function () {
+    $json = readerJson(['unwritable' => ReaderUnwritableValuesSchema::class, 'traits' => TraitAbilitiesSchema::class]);
+
+    expect(json_decode($json, true))->toBeArray()
+        ->and(readerReadBack(['unwritable' => ReaderUnwritableValuesSchema::class, 'traits' => TraitAbilitiesSchema::class])->schema('traits'))->not->toBeNull();
+});
+
+it('reads a keyed array, whole floats and an integer back from the JSON as they were', function () {
+    $schema = readerReadBack(['unwritable' => ReaderUnwritableValuesSchema::class])->schema('unwritable');
+
+    expect($schema->vocabulary->constant('keyed')?->value)->toBe(['a' => 'view', 2 => 'edit'])
+        ->and($schema->vocabulary->constant('whole_float')?->value)->toBe(2.0)
+        ->and($schema->vocabulary->constant('whole_floats')?->value)->toBe([1.0, 2.5])
+        ->and($schema->vocabulary->constant('count')?->value)->toBe(2);
+});

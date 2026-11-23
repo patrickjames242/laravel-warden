@@ -124,16 +124,17 @@ There are two readings, and the server uses both.
 **From source.** The server reads `config/warrant.php` for the registered schemas
 and the global schemas, finds each class through Composer's autoload maps, and reads its attributes from
 the file: `#[Ability]` constants, condition and template methods,
-`#[RequiredContext]` constants, and what it inherits from parent classes and
-traits. It runs none of your code, so it keeps working while your application is
+`#[RequiredContext]` constants, `#[Constant]`s and their literal values, and what
+it inherits from parent classes, traits and interfaces. It runs none of your code, so it keeps working while your application is
 broken mid-edit. A class listed under `global` is used as a global schema only
 when its `extends` chain reaches `GlobalSchema`.
 
 **From the running application.** The server also starts a short-lived child
 process that boots your application and asks each schema for its vocabulary by
 reflection, exactly as Warrant does at run time. This covers what source cannot:
-an ability named by a computed constant, or the required context of an ability
-attribute of your own. Its answer replaces the reading from source when it
+an ability named by a computed constant, a constant whose value is an expression
+such as `'pay' . 'roll'`, or the required context of an ability attribute of your
+own. Its answer replaces the reading from source when it
 arrives. If the application cannot boot, the reading from source stands.
 
 The child process runs under the same PHP as the server, on the same machine, so

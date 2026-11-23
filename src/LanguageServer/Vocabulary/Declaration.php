@@ -31,6 +31,8 @@ final readonly class Declaration
      *   $file, when known. With $file it says which declaration a name is, since
      *   one trait or parent class declares the same name for every schema that
      *   uses it.
+     * @param string|null $written For a constant read from source, its value as
+     *   the source writes it, shown when the value itself is not known.
      */
     public function __construct(
         public string $name,
@@ -40,6 +42,7 @@ final readonly class Declaration
         public ?string $description = null,
         public array $parameters = [],
         public ?string $member = null,
+        public ?string $written = null,
     ) {
     }
 
@@ -59,6 +62,7 @@ final readonly class Declaration
             $this->description ?? $other->description,
             $this->parameters !== [] ? $this->parameters : $other->parameters,
             $this->member ?? $other->member,
+            $this->written ?? $other->written,
         );
     }
 }

@@ -86,9 +86,20 @@ final class ApplicationSchemaReader
             $status = 1;
         }
 
-        fwrite(STDOUT, "\n".self::BEGIN."\n".json_encode($output, JSON_INVALID_UTF8_SUBSTITUTE)."\n");
+        fwrite(STDOUT, "\n".self::BEGIN."\n".self::json($output)."\n");
 
         return $status;
+    }
+
+    /**
+     * $output as the JSON {@see dump()} writes. A whole float keeps its `.0`, so
+     * `2.0` reads back as a float and not the integer 2.
+     *
+     * @param array<string, mixed> $output What the dump describes.
+     */
+    private static function json(array $output): string
+    {
+        return (string) json_encode($output, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION);
     }
 
     /**
@@ -256,8 +267,8 @@ final class ApplicationSchemaReader
 
     /**
      * Whether $value reads back from JSON as itself: a scalar, null, or an array
-     * of them. An enum case or other object does not, so its value is written as
-     * not known.
+     * of them. An enum case or other object does not, and nor does INF or NAN,
+     * which JSON cannot hold at all, so its value is written as not known.
      */
     private static function isJsonValue(mixed $value): bool
     {
@@ -271,7 +282,7 @@ final class ApplicationSchemaReader
             return true;
         }
 
-        return $value === null || is_scalar($value);
+        return is_float($value) ? is_finite($value) : $value === null || is_scalar($value);
     }
 
     /**
