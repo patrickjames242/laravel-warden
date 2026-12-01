@@ -15,5 +15,7 @@ abstract class PageBase extends PageRoot
     #[Constant]
     protected const PARENT_PROTECTED = 'protected';
 
+    public const PARENT_TEMPLATE_KEY = 'parent_template';
+
     use DeclaresBaseConstants;
 }

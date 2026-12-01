@@ -775,6 +775,38 @@ describe('constants across schemas, globals, templates and blocks', function () 
             ->and(fn () => WarrantSyntax::parse('if can lookup_docs.one they can view'))->toThrow(WarrantSyntaxException::class);
     });
 
+    it('reads a constant\'s name after they cannot and in an @include\'s for list as an ability the schema does not declare', function () {
+        expect(lookupCodes('if is_staff they cannot editors'))->toBe([DiagnosticCode::UnknownAbility->value])
+            ->and(lookupCodes('@include keyed_template for editors'))->toBe([DiagnosticCode::UnknownAbility->value]);
+    });
+
+    it('names the schema a can() looks a constant\'s name up in, as an ability it does not declare', function () {
+        expect(array_column(lookupMistakes('if can(one) they can view'), 1))->toBe(['Ability [one] is not declared by the schema.'])
+            ->and(array_column(lookupMistakes('if can(one for lookup_folders) they can view'), 1))->toBe(['Ability [one] is not declared by schema [lookup_folders].']);
+    });
+
+    it('keeps a constant\'s name where abilities go as that ability when expanding, never the constant\'s value', function () {
+        expect(lookupExpanded('if is_staff they can editors')->rules[0]->grantedAbilities())->toBe(['editors'])
+            ->and(lookupExpanded('if is_staff they cannot editors')->rules[0]->deniedAbilities())->toBe(['editors'])
+            ->and(lookupExpanded("can they editors {\n if is_staff they can\n}")->rules[0]->grantedAbilities())->toBe(['editors'])
+            ->and(lookupExpanded('@include keyed_template for editors')->rules[0]->grantedAbilities())->toBe(['editors'])
+            ->and(treeToString(lookupExpanded('if can(one) they can view')->ruleNodes()[0]->conditions))->toBe('can(one)')
+            ->and(treeToString(lookupExpanded('if can(one for lookup_folders) they can view')->ruleNodes()[0]->conditions))->toBe('can(one for lookup_folders)')
+            ->and(lookupExpansionThrows('if is_staff they can empty_list'))->toBeFalse()
+            ->and(lookupExpansionThrows('if is_staff they can zero'))->toBeFalse();
+    });
+
+    it('refuses a prefixed name in every place an ability goes, saying what it expected', function (string $text, string $message) {
+        expect(fn () => WarrantSyntax::parse($text))->toThrow(WarrantSyntaxException::class, $message);
+    })->with([
+        'after they can' => ['if a they can x.y', 'Unexpected token; expected end of input. (line 1, column 16)'],
+        'after they cannot' => ['if a they cannot x.y', 'Unexpected token; expected end of input. (line 1, column 19)'],
+        'in an ability block header' => ['can they x.y { if a they can }', "Expected '{' to open the ability block body. (line 1, column 11)"],
+        'in an @include\'s for list' => ['@include t for x.y', 'Unexpected token; expected end of input. (line 1, column 17)'],
+        'in can() with a for' => ['if can(x.y for z) they can v', "Expected 'for' or ')' after the ability name in 'can(...)'. (line 1, column 9)"],
+        'in can() with no for' => ['if can(x.y) they can v', "Expected 'for' or ')' after the ability name in 'can(...)'. (line 1, column 9)"],
+    ]);
+
     // -- parsing and writing -----------------------------------------------------------------
 
     it('refuses a name with two dots where an argument goes', function () {

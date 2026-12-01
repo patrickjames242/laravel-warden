@@ -16,6 +16,7 @@ use Warrant\DSL\Parsing\BoundSyntax;
 use Warrant\DSL\Parsing\SyntaxSource;
 
 require_once __DIR__.'/Support/TestSupport.php';
+require_once __DIR__.'/Support/CompilerFixtures.php';
 
 final class BuilderTestUser implements Authenticatable
 {

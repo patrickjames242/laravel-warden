@@ -144,4 +144,68 @@ final class PageSchema extends PageBase implements PageConstants
     {
         return $c->relatedQuery;
     }
+
+    #[RuleTemplate('tpl_'.'by_expression')]
+    public function templateKeyedByExpression(RuleTemplateContext $context): string
+    {
+        return 'if on_page they can';
+    }
+
+    #[RowRelation(ShelfSchema::class, 'rel_'.'by_expression')]
+    public function relationKeyedByExpression(RowRelationContext $c): mixed
+    {
+        return $c->relatedQuery;
+    }
+
+    #[RowCondition(ShelfSchema::PAGE_CONDITION_KEY)]
+    public function keyedFromAnotherClass(RowConditionContext $c): mixed
+    {
+        return null;
+    }
+
+    #[RowCondition(self::INTERFACE_CONDITION_KEY)]
+    public function keyedFromInterface(RowConditionContext $c): mixed
+    {
+        return null;
+    }
+
+    #[RuleTemplate(self::PARENT_TEMPLATE_KEY)]
+    public function templateKeyedFromParent(RuleTemplateContext $context): string
+    {
+        return 'if on_page they can';
+    }
+
+    public const NAMED_CONDITION_KEY = 'named_condition';
+
+    public const NAMED_RELATION_KEY = 'named_relation';
+
+    public const POSITIONAL_TEMPLATE_KEY = 'positional_template';
+
+    public const ARCHIVE_CONTEXT = ['tenant', 'region'];
+
+    public const REGION_KEY = 'region';
+
+    #[RowCondition(key: self::NAMED_CONDITION_KEY)]
+    public function keyedByNamedArgument(RowConditionContext $c): mixed
+    {
+        return null;
+    }
+
+    #[RowRelation(schema: self::SHELF_SCHEMA, key: self::NAMED_RELATION_KEY)]
+    public function relationByNamedArguments(RowRelationContext $c): mixed
+    {
+        return $c->relatedQuery;
+    }
+
+    #[RuleTemplate(self::POSITIONAL_TEMPLATE_KEY, self::ONCE)]
+    public function templateWithPositionalOnce(RuleTemplateContext $context): string
+    {
+        return 'if on_page they can';
+    }
+
+    #[Ability(self::ARCHIVE_CONTEXT)]
+    public const ARCHIVE = 'archive';
+
+    #[Ability(requiredContext: [self::REGION_KEY])]
+    public const MOVE = 'move';
 }

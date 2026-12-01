@@ -295,6 +295,46 @@ it('offers nothing after a schema key and a dot where abilities go', function ()
     expect(constantCompletions('for pages { if site_open(1) they can pages.| }', 'library'))->toBe([]);
 });
 
+it('offers a schema\'s own constants and abilities after its key and a dot wherever an argument goes', function (string $source) {
+    expect(constantCompletions($source, 'library'))->toBe(['shared', 'one', 'share']);
+})->with([
+    'a with map value' => 'for pages { if check(on_shelf(1) for shelves(1) with scope = shelves.| }',
+    'an @sql body' => 'for pages { if in_scope(@sql shelves.| }',
+    'a because message' => 'for pages { if site_open(1) they cannot view because shelves.| }',
+    'an argument after a comma' => 'for pages { if in_scope(1, shelves.| }',
+]);
+
+it('offers nothing after a schema key and a dot where an ability goes in can() or after a comma in an ability list', function () {
+    expect(constantCompletions('for pages { if can(shelves.| }', 'library'))->toBe([])
+        ->and(constantCompletions('for pages { if site_open(1) they can view, shelves.| }', 'library'))->toBe([]);
+});
+
+it('offers abilities but no constants in an ability block header and an @include\'s for list', function (string $source) {
+    expect(constantCompletions($source, 'library'))->toContain('view', 'edit')
+        ->not->toContain('editors', 'shared', 'site_wide');
+})->with([
+    'an ability block header' => 'for pages { can they | }',
+    'an @include\'s for list' => 'for pages { @include site_template for | }',
+]);
+
+it('colours no constant\'s name in an ability block header, an @include\'s for list or can()', function () {
+    [$workspace, $document] = openInFixture(
+        'rules.warrant',
+        "for pages {\n can they editors { if site_open(1) they can }\n @include site_template for editors\n if can(editors) and can(one for shelves) they can view\n}",
+        'library',
+    );
+
+    expect(SemanticTokens::of($workspace, $document))->toBe([]);
+});
+
+it('does not take a constant\'s name in an ability block header to the constant', function () {
+    [$text, $position] = positionOfBar('for pages { can they edit|ors { if site_open(1) they can } }');
+    [$workspace, $document] = openInFixture('rules.warrant', $text, 'library');
+
+    expect(Definition::at($workspace, $document, $position))->toBeNull()
+        ->and(Usages::declarationAt($workspace, $document, $position))->toBeNull();
+});
+
 it('reports a prefixed constant only a global declares, and accepts it bare', function () {
     expect(constantDiagnosticCodes('for pages { if in_scope(pages.site_wide) they can view }', 'library'))->toBe(['unknown-constant'])
         ->and(constantDiagnosticCodes('for pages { if in_scope(site_wide) they can view }', 'library'))->toBe([]);

@@ -82,6 +82,26 @@ it('reads row relations, with a key given by position after the schema', functio
         ->and($vocabulary->constructs()->rowRelation('folder', 'documents')?->targetKey)->toBe('folders');
 });
 
+it('keeps a constant\'s source when the application\'s reading of it has none', function () {
+    $fromApplication = ApplicationSchemaReader::indexFrom([
+        'billing' => [
+            'class' => 'App\Schemas\BillingSchema',
+            'hasRows' => false,
+            'keyArgumentCount' => 0,
+            'abilities' => [],
+            'conditions' => [],
+            'templates' => [],
+            'requiredContextKeys' => [],
+            'constants' => [['name' => 'status', 'value' => null, 'valueIsKnown' => false]],
+        ],
+    ]);
+
+    $merged = VocabularyIndex::merge($fromApplication, fixtureVocabulary());
+
+    expect($merged->schema('billing')->constants['status']->written)->toBe('InvoiceStatus::Open')
+        ->and($merged->schema('billing')->constants['status']->definition->valueIsKnown)->toBeFalse();
+});
+
 it('finds a schema\'s key by its class', function () {
     expect(fixtureVocabulary()->keyOf('\App\Schemas\FolderSchema'))->toBe('folders')
         ->and(fixtureVocabulary()->keyOf('App\Other'))->toBeNull();
@@ -239,7 +259,7 @@ it('reads constants from a parent, a grandparent, a trait, an interface and the 
 });
 
 it('reads a schema\'s own private constants, and none a parent or grandparent declares private or gets from its trait', function () {
-    expect(libraryPageConstants())->toHaveKey('own_private')
+    expect(libraryPageConstants())->toHaveKeys(['own_private', 'own_trait_private'])
         ->not->toHaveKeys(['parent_private', 'root_private', 'base_trait_private']);
 });
 
@@ -252,24 +272,24 @@ it('leaves out a #[Constant] whose explicit name is an expression it cannot work
     expect(libraryPageConstants())->not->toHaveKeys(['named_by_expression', 'named_by_expression']);
 });
 
-it('reads the library fixture\'s abilities, conditions, templates and relations as the engine reads them, but for the one keyed by an expression', function () {
+it('reads the library fixture\'s abilities, conditions, templates and relations as the engine reads them, but for those keyed by an expression', function () {
     $engine = Warrant\Schema\Vocabulary::of(libraryPagesByReflection());
     $scanned = fixtureVocabulary('library')->schema('pages')->vocabulary;
 
     expect($scanned->abilityNames())->toEqualCanonicalizing($engine->abilityNames())
         ->and($scanned->conditionKeys())->toEqualCanonicalizing(array_values(array_diff($engine->conditionKeys(), ['keyed_by_expression'])))
-        ->and($scanned->ruleTemplateKeys())->toEqualCanonicalizing($engine->ruleTemplateKeys())
-        ->and($scanned->rowRelationKeys())->toEqualCanonicalizing($engine->rowRelationKeys());
+        ->and($scanned->ruleTemplateKeys())->toEqualCanonicalizing(array_values(array_diff($engine->ruleTemplateKeys(), ['tpl_by_expression'])))
+        ->and($scanned->rowRelationKeys())->toEqualCanonicalizing(array_values(array_diff($engine->rowRelationKeys(), ['rel_by_expression'])));
 
     foreach ($engine->abilityNames() as $name) {
         expect($scanned->ability($name)?->requiredContext)->toBe($engine->ability($name)->requiredContext, "ability [{$name}]");
     }
 
-    foreach ($engine->ruleTemplateKeys() as $key) {
+    foreach ($scanned->ruleTemplateKeys() as $key) {
         expect($scanned->ruleTemplate($key)?->callOncePerAbility)->toBe($engine->ruleTemplate($key)->callOncePerAbility, "template [{$key}]");
     }
 
-    foreach ($engine->rowRelationKeys() as $key) {
+    foreach ($scanned->rowRelationKeys() as $key) {
         expect($scanned->rowRelation($key)?->targetSchemaClass)->toBe($engine->rowRelation($key)->targetSchemaClass, "relation [{$key}]");
     }
 });
@@ -295,4 +315,48 @@ it('takes callOncePerAbility and required context from the constants an attribut
 it('leaves out a condition whose key is an expression it cannot work out, rather than key it by its method', function () {
     expect(fixtureVocabulary('library')->schema('pages')->vocabulary->conditionKeys())
         ->not->toContain('keyed_by_expression');
+});
+
+it('leaves out a template or relation whose key is an expression it cannot work out, rather than key it by its method', function () {
+    $pages = fixtureVocabulary('library')->schema('pages')->vocabulary;
+
+    expect($pages->ruleTemplateKeys())->not->toContain('tpl_by_expression')
+        ->and($pages->ruleTemplateKeys())->not->toContain('template_keyed_by_expression')
+        ->and($pages->rowRelationKeys())->not->toContain('rel_by_expression')
+        ->and($pages->rowRelationKeys())->not->toContain('relation_keyed_by_expression')
+        ->and($pages->conditionKeys())->not->toContain('relation_keyed_by_expression');
+});
+
+it('takes a key from a constant of another class, an interface the schema implements or its parent', function () {
+    $pages = fixtureVocabulary('library')->schema('pages')->vocabulary;
+
+    expect($pages->condition('shelved')?->methodName)->toBe('keyedFromAnotherClass')
+        ->and($pages->condition('interface_condition')?->methodName)->toBe('keyedFromInterface')
+        ->and($pages->ruleTemplate('parent_template')?->methodName)->toBe('templateKeyedFromParent');
+});
+
+it('takes keys, a schema, callOncePerAbility and required context from constants passed by name or by position', function () {
+    $pages = fixtureVocabulary('library')->schema('pages')->vocabulary;
+
+    expect($pages->condition('named_condition')?->methodName)->toBe('keyedByNamedArgument')
+        ->and($pages->rowRelation('named_relation')?->targetSchemaClass)->toBe('LibraryApp\Schemas\ShelfSchema')
+        ->and($pages->ruleTemplate('positional_template')?->callOncePerAbility)->toBeTrue()
+        ->and($pages->ability('archive')?->requiredContext)->toBe(['tenant', 'region'])
+        ->and($pages->ability('move')?->requiredContext)->toBe(['region']);
+});
+
+it('leaves out a condition whose key is empty, or a constant it cannot find', function () {
+    expect(fixtureVocabulary('library')->schema('unreadable')->vocabulary->conditionKeys())->toBe(['readable']);
+});
+
+it('leaves out a #[Constant] whose explicit name is a constant it cannot find', function () {
+    expect(fixtureVocabulary('library')->schema('unreadable')->constants)
+        ->not->toHaveKeys(['named_by_missing', 'missing-named']);
+});
+
+it('reads constants that refer to each other in a cycle as not known', function () {
+    $constants = fixtureVocabulary('library')->schema('unreadable')->constants;
+
+    expect($constants['loop_a']->definition->valueIsKnown)->toBeFalse()
+        ->and($constants['loop_b']->definition->valueIsKnown)->toBeFalse();
 });

@@ -8,4 +8,7 @@ trait DeclaresPageConstants
 {
     #[Constant]
     public const FROM_TRAIT = 'trait';
+
+    #[Constant]
+    private const OWN_TRAIT_PRIVATE = 'own-trait-private';
 }

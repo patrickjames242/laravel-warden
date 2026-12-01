@@ -42,6 +42,8 @@ it('reads every literal as PHP evaluates it', function (string $expression) {
     'hexadecimal' => '0x1F',
     'hexadecimal in capitals with separators' => '0XFF_FF',
     'hexadecimal past the largest integer' => '0xFFFFFFFFFFFFFFFF',
+    'hexadecimal holding an e' => '0x1E',
+    'hexadecimal spelling a word' => '0xBEEF',
     'octal' => '0o17',
     'legacy octal' => '017',
     'binary' => '0b1010',
@@ -50,6 +52,8 @@ it('reads every literal as PHP evaluates it', function (string $expression) {
     'float with separators' => '1_000.25',
     'float with an exponent' => '1e3',
     'float with no leading digit' => '.5',
+    'float with a leading zero' => '0.5',
+    'zero with an exponent' => '0e1',
     'true' => 'true',
     'false in capitals' => 'FALSE',
     'null' => 'null',
@@ -58,6 +62,9 @@ it('reads every literal as PHP evaluates it', function (string $expression) {
     'double-quoted escapes' => '"tab\\t, newline\\n, dollar \\$, quote \\", backslash \\\\"',
     'double-quoted hex and octal escapes' => '"\\x41\\101\\7"',
     'double-quoted unicode escapes' => '"caf\\u{e9} \\u{1F600}"',
+    'double-quoted one- and three-byte unicode escapes' => '"\\u{41}\\u{20AC}"',
+    'double-quoted carriage return, vertical tab, escape and form feed' => '"\\r\\v\\e\\f"',
+    'double-quoted hex and unicode escapes missing their digits' => '"\\xZ\\u"',
     'double-quoted escape PHP does not know' => '"\\q\\w"',
     'list' => "[1, 'two', 3.0, null, true]",
     'nested list' => "[['a'], [], ['b', ['c']]]",
@@ -75,6 +82,8 @@ it('reads an expression it does not work out as one holding its source, whitespa
     'negative number' => '-1',
     'keyed array' => "['a' => 1]",
     'list holding an expression' => "['x', 1 + 2]",
+    'bare constant' => 'PHP_INT_MAX',
+    'infinity' => 'INF',
 ]);
 
 it('reads a reference to another constant as that reference, for the caller to follow', function () {

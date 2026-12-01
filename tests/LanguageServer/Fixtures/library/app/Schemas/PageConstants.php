@@ -8,4 +8,6 @@ interface PageConstants extends PageInnerConstants
 {
     #[Constant]
     public const FROM_INTERFACE = 'interface';
+
+    public const INTERFACE_CONDITION_KEY = 'interface_condition';
 }

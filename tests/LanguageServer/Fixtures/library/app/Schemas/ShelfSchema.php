@@ -14,6 +14,8 @@ final class ShelfSchema extends ModelSchema
 
     public const LABEL = 'from_shelf';
 
+    public const PAGE_CONDITION_KEY = 'shelved';
+
     #[Ability]
     public const SHARE = 'share';
 
